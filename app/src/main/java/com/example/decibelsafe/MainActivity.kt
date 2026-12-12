@@ -1,3 +1,4 @@
+
 package com.example.decibelsafe
 
 import android.os.Bundle
@@ -15,12 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.decibelsafe.ui.theme.DecibelSafeTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +44,6 @@ class MainActivity : ComponentActivity() {
 fun DecibelSafeApp() {
 
     val page = rememberSaveable { mutableStateOf("mesure") }
-    val seuil = rememberSaveable { mutableStateOf(60) }
 
     Scaffold { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
@@ -56,19 +59,26 @@ fun DecibelSafeApp() {
                 Button(onClick = { page.value = "historique" }) {
                     Text("Historique")
                 }
-             }
-
+            }
 
             if (page.value == "mesure") {
-                MesureScreen(
-                    seuil = seuil.value,
-                    onSeuilChange = { seuil.value = it }
-                )
+                MesureRoute()
             } else {
                 HistoriqueScreen()
             }
         }
     }
+}
+
+@Composable
+fun MesureRoute(viewModel: MesureViewModel = viewModel()) {
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    MesureScreen(
+        seuil = uiState.seuil,
+        onSeuilChange = { viewModel.changerSeuil(it) }
+    )
 }
 
 @Composable
@@ -138,8 +148,11 @@ fun MesureScreen(
 
 @Preview(showBackground = true)
 @Composable
-fun DecibelSafeAppPreview() {
+fun MesureScreenPreview() {
     DecibelSafeTheme {
-        DecibelSafeApp()
+        MesureScreen(
+            seuil = 60,
+            onSeuilChange = {}
+        )
     }
 }
