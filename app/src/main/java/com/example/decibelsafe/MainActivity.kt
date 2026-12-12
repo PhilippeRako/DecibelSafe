@@ -1,4 +1,3 @@
-
 package com.example.decibelsafe
 
 import android.os.Bundle
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,21 +30,55 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             DecibelSafeTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MesureScreen(modifier = Modifier.padding(innerPadding))
-                }
+                DecibelSafeApp()
             }
         }
     }
 }
 
 @Composable
-fun MesureScreen(modifier: Modifier = Modifier) {
+fun DecibelSafeApp() {
 
-    val seuil = remember { mutableStateOf(60) }
+    val page = rememberSaveable { mutableStateOf("mesure") }
+    val seuil = rememberSaveable { mutableStateOf(60) }
+
+    Scaffold { innerPadding ->
+        Column(modifier = Modifier.padding(innerPadding)) {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Button(onClick = { page.value = "mesure" }) {
+                    Text("Mesure")
+                }
+
+                Button(onClick = { page.value = "historique" }) {
+                    Text("Historique")
+                }
+             }
+
+
+            if (page.value == "mesure") {
+                MesureScreen(
+                    seuil = seuil.value,
+                    onSeuilChange = { seuil.value = it }
+                )
+            } else {
+                HistoriqueScreen()
+            }
+        }
+    }
+}
+
+@Composable
+fun MesureScreen(
+    seuil: Int,
+    onSeuilChange: (Int) -> Unit
+) {
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -69,7 +103,7 @@ fun MesureScreen(modifier: Modifier = Modifier) {
         Text("Mesure non démarrée")
 
         Text(
-            text = "Seuil d'alerte : ${seuil.value} dB",
+            text = "Seuil d'alerte : $seuil dB",
             style = MaterialTheme.typography.titleLarge
         )
 
@@ -79,8 +113,8 @@ fun MesureScreen(modifier: Modifier = Modifier) {
 
             Button(
                 onClick = {
-                    if (seuil.value > 30) {
-                        seuil.value -= 5
+                    if (seuil > 30) {
+                        onSeuilChange(seuil - 5)
                     }
                 }
             ) {
@@ -89,8 +123,8 @@ fun MesureScreen(modifier: Modifier = Modifier) {
 
             Button(
                 onClick = {
-                    if (seuil.value < 100) {
-                        seuil.value += 5
+                    if (seuil < 100) {
+                        onSeuilChange(seuil + 5)
                     }
                 }
             ) {
@@ -104,8 +138,8 @@ fun MesureScreen(modifier: Modifier = Modifier) {
 
 @Preview(showBackground = true)
 @Composable
-fun MesureScreenPreview() {
+fun DecibelSafeAppPreview() {
     DecibelSafeTheme {
-        MesureScreen()
+        DecibelSafeApp()
     }
 }
