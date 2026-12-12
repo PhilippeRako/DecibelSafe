@@ -3,14 +3,13 @@ package com.example.decibelsafe
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
+import android.media.MediaRecorder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
-import androidx.annotation.RequiresApi
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,9 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.decibelsafe.ui.theme.DecibelSafeTheme
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.log10
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -49,7 +52,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.M)
 @Composable
 fun DecibelSafeApp() {
 
@@ -80,7 +82,6 @@ fun DecibelSafeApp() {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.M)
 @Composable
 fun MesureRoute(viewModel: MesureViewModel = viewModel()) {
 
@@ -92,7 +93,6 @@ fun MesureRoute(viewModel: MesureViewModel = viewModel()) {
     )
 }
 
-@RequiresApi(Build.VERSION_CODES.M)
 @Composable
 fun MesureScreen(
     seuil: Int,
@@ -113,16 +113,6 @@ fun MesureScreen(
         )
 
         Text("Surveille le bruit autour de toi")
-
-        Text("Niveau sonore actuel")
-
-        Text(
-            text = "-- dB",
-            style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Text("Mesure non démarrée")
 
         AutorisationMicro()
 
@@ -160,7 +150,6 @@ fun MesureScreen(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.M)
 @Composable
 fun AutorisationMicro() {
 
@@ -173,15 +162,92 @@ fun AutorisationMicro() {
         )
     }
 
+    val enCours = remember { mutableStateOf(false) }
+    val niveau = remember { mutableStateOf(0) }
+    val erreur = remember { mutableStateOf(false) }
+
     val demandeMicro = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
         microAutorise.value = it
     }
 
+    LaunchedEffect(enCours.value) {
+
+        if (enCours.value) {
+
+            val fichier = File(contexte.cacheDir, "mesure.3gp")
+            val micro = MediaRecorder()
+            var demarre = false
+
+            try {
+                micro.setAudioSource(MediaRecorder.AudioSource.MIC)
+                micro.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
+                micro.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
+                micro.setOutputFile(fichier.absolutePath)
+
+                micro.prepare()
+                micro.start()
+                demarre = true
+
+                while (true) {
+                    delay(500)
+
+                    val amplitude = micro.maxAmplitude
+
+                    niveau.value = if (amplitude > 0) {
+                        (20 * log10(amplitude.toDouble())).toInt()
+                    } else {
+                        0
+                    }
+                }
+
+            } catch (e: Exception) {
+                if (e is CancellationException) {
+                    throw e
+                }
+                erreur.value = true
+                enCours.value = false
+
+            } finally {
+                if (demarre) {
+                    try {
+                        micro.stop()
+                    } catch (e: RuntimeException) {
+                    }
+                }
+
+                micro.release()
+                fichier.delete()
+            }
+        }
+    }
+
+    Text("Niveau sonore actuel")
+
+    Text(
+        text = if (enCours.value) "${niveau.value} dB relatifs" else "-- dB",
+        style = MaterialTheme.typography.displayLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
+
+    Text(
+        if (enCours.value) "Mesure en cours" else "Mesure non démarrée"
+    )
+
     if (microAutorise.value) {
-        Text("Microphone autorisé")
+
+        Button(
+            onClick = {
+                erreur.value = false
+                enCours.value = !enCours.value
+            }
+        ) {
+            Text(if (enCours.value) "Arrêter" else "Démarrer")
+        }
+
     } else {
+
         Button(
             onClick = {
                 demandeMicro.launch(Manifest.permission.RECORD_AUDIO)
@@ -190,9 +256,12 @@ fun AutorisationMicro() {
             Text("Autoriser le microphone")
         }
     }
+
+    if (erreur.value) {
+        Text("Impossible d'utiliser le microphone")
+    }
 }
 
-@RequiresApi(Build.VERSION_CODES.M)
 @Preview(showBackground = true)
 @Composable
 fun MesureScreenPreview() {
