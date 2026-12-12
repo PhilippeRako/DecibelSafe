@@ -114,10 +114,10 @@ fun MesureScreen(
 
         Text("Surveille le bruit autour de toi")
 
-        AutorisationMicro()
+        AutorisationMicro(seuil)
 
         Text(
-            text = "Seuil d'alerte : $seuil dB",
+            text = "Seuil d'alerte (relatif) : $seuil",
             style = MaterialTheme.typography.titleLarge
         )
 
@@ -132,7 +132,7 @@ fun MesureScreen(
                     }
                 }
             ) {
-                Text("- 5 dB")
+                Text("- 5")
             }
 
             Button(
@@ -142,7 +142,7 @@ fun MesureScreen(
                     }
                 }
             ) {
-                Text("+ 5 dB")
+                Text("+ 5")
             }
         }
 
@@ -151,7 +151,7 @@ fun MesureScreen(
 }
 
 @Composable
-fun AutorisationMicro() {
+fun AutorisationMicro(seuil: Int) {
 
     val contexte = LocalContext.current
 
@@ -223,10 +223,10 @@ fun AutorisationMicro() {
         }
     }
 
-    Text("Niveau sonore actuel")
+    Text("Niveau sonore relatif")
 
     Text(
-        text = if (enCours.value) "${niveau.value} dB relatifs" else "-- dB",
+        text = if (enCours.value) "${niveau.value} dB relatifs" else "--",
         style = MaterialTheme.typography.displayLarge,
         color = MaterialTheme.colorScheme.primary
     )
@@ -234,6 +234,13 @@ fun AutorisationMicro() {
     Text(
         if (enCours.value) "Mesure en cours" else "Mesure non démarrée"
     )
+
+    if (enCours.value && niveau.value > seuil) {
+        Text(
+            text = "Bruit trop élevé !",
+            color = MaterialTheme.colorScheme.error
+        )
+    }
 
     if (microAutorise.value) {
 
