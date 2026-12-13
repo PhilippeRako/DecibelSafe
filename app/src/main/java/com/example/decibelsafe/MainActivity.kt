@@ -28,13 +28,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.example.decibelsafe.ui.theme.DecibelSafeTheme
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -58,9 +60,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DecibelSafeApp() {
 
-    val page = rememberSaveable { mutableStateOf("mesure") }
+    val navController = rememberNavController()
 
     val historiqueViewModel: HistoriqueViewModel = viewModel()
+    val mesureViewModel: MesureViewModel = viewModel()
 
     Scaffold { innerPadding ->
 
@@ -71,25 +74,42 @@ fun DecibelSafeApp() {
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
 
-                Button(onClick = { page.value = "mesure" }) {
+                Button(
+                    onClick = {
+                        navController.popBackStack("mesure", false)
+                    }
+                ) {
                     Text("Mesure")
                 }
 
-                Button(onClick = { page.value = "historique" }) {
+                Button(
+                    onClick = {
+                        navController.navigate("historique") {
+                            launchSingleTop = true
+                        }
+                    }
+                ) {
                     Text("Historique")
                 }
             }
 
-            if (page.value == "mesure") {
+            NavHost(
+                navController = navController,
+                startDestination = "mesure"
+            ) {
 
-                MesureRoute(
-                    onMesureTerminee = { niveau ->
-                        historiqueViewModel.ajouterMesure(niveau)
-                    }
-                )
+                composable("mesure") {
+                    MesureRoute(
+                        onMesureTerminee = { niveau ->
+                            historiqueViewModel.ajouterMesure(niveau)
+                        },
+                        viewModel = mesureViewModel
+                    )
+                }
 
-            } else {
-                HistoriqueScreen(historiqueViewModel)
+                composable("historique") {
+                    HistoriqueScreen(historiqueViewModel)
+                }
             }
         }
     }
