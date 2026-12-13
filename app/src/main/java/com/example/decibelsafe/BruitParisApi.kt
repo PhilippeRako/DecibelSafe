@@ -10,7 +10,7 @@ import java.net.URL
 suspend fun recupererBruitProche(
     latitude: Double,
     longitude: Double
-): String {
+): String? {
 
     return withContext(Dispatchers.IO) {
 
@@ -29,7 +29,7 @@ suspend fun recupererBruitProche(
         val stations = JSONArray(reponse)
 
         var distanceMin = Float.MAX_VALUE
-        var resultat = "Aucun capteur de bruit disponible à proximité."
+        var resultat: String? = null
 
         for (i in 0 until stations.length()) {
 
