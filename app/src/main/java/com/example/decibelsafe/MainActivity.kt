@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,6 +42,7 @@ import kotlin.math.log10
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -58,16 +60,17 @@ fun DecibelSafeApp() {
 
     val page = rememberSaveable { mutableStateOf("mesure") }
 
-    // Un seul ViewModel est partagé entre l'écran Mesure et l'écran Historique.
     val historiqueViewModel: HistoriqueViewModel = viewModel()
 
     Scaffold { innerPadding ->
+
         Column(modifier = Modifier.padding(innerPadding)) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+
                 Button(onClick = { page.value = "mesure" }) {
                     Text("Mesure")
                 }
@@ -78,53 +81,52 @@ fun DecibelSafeApp() {
             }
 
             if (page.value == "mesure") {
+
                 MesureRoute(
                     onMesureTerminee = { niveau ->
-                        // Quand l'utilisateur arrête, on envoie le niveau à l'historique.
                         historiqueViewModel.ajouterMesure(niveau)
                     }
                 )
+
             } else {
-                // On donne le même ViewModel à l'écran qui affiche la liste.
                 HistoriqueScreen(historiqueViewModel)
             }
         }
     }
 }
 
-
 @Composable
 fun MesureRoute(
     onMesureTerminee: (Int) -> Unit,
     viewModel: MesureViewModel = viewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        viewModel.chargerDonneesParis()
-    }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     MesureScreen(
         seuil = uiState.seuil,
         onSeuilChange = { viewModel.changerSeuil(it) },
         onMesureTerminee = onMesureTerminee,
-        messageParis = uiState.messageParis
+        messageBruit = uiState.messageBruit,
+        onPositionTrouvee = { latitude, longitude ->
+            viewModel.chercherBruit(latitude, longitude)
+        }
     )
 }
-
 
 @Composable
 fun MesureScreen(
     seuil: Int,
     onSeuilChange: (Int) -> Unit,
     onMesureTerminee: (Int) -> Unit,
-    messageParis: String = "Chargement des données de Paris..."
+    messageBruit: String,
+    onPositionTrouvee: (Double, Double) -> Unit
 ) {
-
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -135,13 +137,9 @@ fun MesureScreen(
             style = MaterialTheme.typography.headlineMedium
         )
 
-
         Text("Surveille le bruit autour de toi")
-        //Nous utilisons l'api ici
-        Text(messageParis)
 
         AutorisationMicro(seuil, onMesureTerminee)
-
 
         Text(
             text = "Seuil d'alerte (relatif) : $seuil",
@@ -173,14 +171,16 @@ fun MesureScreen(
             }
         }
 
-        Text("Une alerte sera affichée si le seuil est dépassé.")
+        BruitLocalisation(
+            message = messageBruit,
+            onPositionTrouvee = onPositionTrouvee
+        )
     }
 }
 
 @Composable
 fun AutorisationMicro(
     seuil: Int,
-    // Cette fonction envoie la mesure terminée vers HistoriqueViewModel.
     onMesureTerminee: (Int) -> Unit
 ) {
 
@@ -188,16 +188,15 @@ fun AutorisationMicro(
 
     val microAutorise = remember {
         mutableStateOf(
-            // ContextCompat fonctionne aussi sur Android 5, contrairement à checkSelfPermission seul.
-            ContextCompat.checkSelfPermission(contexte, Manifest.permission.RECORD_AUDIO)
-                    == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(
+                contexte,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
         )
     }
 
     val enCours = remember { mutableStateOf(false) }
     val niveau = remember { mutableStateOf(0) }
-
-    // On garde le plus grand niveau entendu pendant toute la mesure.
     val niveauMaximum = remember { mutableStateOf(0) }
     val erreur = remember { mutableStateOf(false) }
 
@@ -236,18 +235,23 @@ fun AutorisationMicro(
                         0
                     }
 
-                    // Le maximum ne diminue jamais tant que la mesure est en cours.
-                    niveauMaximum.value = maxOf(niveauMaximum.value, niveau.value)
+                    niveauMaximum.value = maxOf(
+                        niveauMaximum.value,
+                        niveau.value
+                    )
                 }
 
             } catch (e: Exception) {
+
                 if (e is CancellationException) {
                     throw e
                 }
+
                 erreur.value = true
                 enCours.value = false
 
             } finally {
+
                 if (demarre) {
                     try {
                         micro.stop()
@@ -284,16 +288,15 @@ fun AutorisationMicro(
 
         Button(
             onClick = {
+
                 if (enCours.value) {
-                    // On garde le niveau le plus haut de la mesure qui vient de se terminer.
+
                     onMesureTerminee(niveauMaximum.value)
-
-                    // Cette ligne arrête la boucle de lecture du micro.
                     enCours.value = false
-                } else {
-                    erreur.value = false
 
-                    // Une nouvelle mesure commence avec des valeurs vides.
+                } else {
+
+                    erreur.value = false
                     niveau.value = 0
                     niveauMaximum.value = 0
                     enCours.value = true
@@ -316,18 +319,5 @@ fun AutorisationMicro(
 
     if (erreur.value) {
         Text("Impossible d'utiliser le microphone")
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun MesureScreenPreview() {
-    DecibelSafeTheme {
-        MesureScreen(
-            seuil = 60,
-            onSeuilChange = {},
-            // L'aperçu ne sauvegarde rien : il sert seulement à voir l'interface dans Android Studio.
-            onMesureTerminee = {}
-        )
     }
 }

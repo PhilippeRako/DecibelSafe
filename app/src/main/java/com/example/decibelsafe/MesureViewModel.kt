@@ -2,15 +2,17 @@
 package com.example.decibelsafe
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 data class MesureUiState(
     val seuil: Int = 60,
-    val messageParis: String = "Chargement des données de Paris..."
+    val messageBruit: String = "Cherchez les mesures disponibles près de vous."
 )
 
 class MesureViewModel : ViewModel() {
@@ -27,20 +29,30 @@ class MesureViewModel : ViewModel() {
         }
     }
 
-    suspend fun chargerDonneesParis() {
-        try {
-            val message = recupererDonneesParis()
+    fun chercherBruit(latitude: Double, longitude: Double) {
+
+        viewModelScope.launch {
 
             _uiState.update {
-                it.copy(messageParis = message)
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) {
-                throw e
+                it.copy(messageBruit = "Recherche des données sonores...")
             }
 
-            _uiState.update {
-                it.copy(messageParis = "Impossible de charger les données de Paris")
+            try {
+                val resultat = recupererBruitProche(latitude, longitude)
+
+                _uiState.update {
+                    it.copy(messageBruit = resultat)
+                }
+
+            } catch (e: Exception) {
+
+                if (e is CancellationException) {
+                    throw e
+                }
+
+                _uiState.update {
+                    it.copy(messageBruit = "Impossible de récupérer les données sonores")
+                }
             }
         }
     }

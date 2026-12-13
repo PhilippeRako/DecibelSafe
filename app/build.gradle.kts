@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.decibelsafe"
-        minSdk = 21
+        minSdk = 23
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
@@ -59,6 +59,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation("org.robolectric:robolectric:4.18.1")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+
 
 
 }
