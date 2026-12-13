@@ -92,30 +92,35 @@ fun DecibelSafeApp() {
     }
 }
 
+
 @Composable
 fun MesureRoute(
-    // Cette fonction sera appelée à la fin d'une mesure.
     onMesureTerminee: (Int) -> Unit,
     viewModel: MesureViewModel = viewModel()
 ) {
-
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.chargerDonneesParis()
+    }
 
     MesureScreen(
         seuil = uiState.seuil,
         onSeuilChange = { viewModel.changerSeuil(it) },
-        // On transmet la fonction jusqu'au composant qui contrôle le micro.
-        onMesureTerminee = onMesureTerminee
+        onMesureTerminee = onMesureTerminee,
+        messageParis = uiState.messageParis
     )
 }
+
 
 @Composable
 fun MesureScreen(
     seuil: Int,
     onSeuilChange: (Int) -> Unit,
-    // Le niveau reçu ici sera ensuite sauvegardé dans l'historique.
-    onMesureTerminee: (Int) -> Unit
+    onMesureTerminee: (Int) -> Unit,
+    messageParis: String = "Chargement des données de Paris..."
 ) {
+
 
     Column(
         modifier = Modifier
@@ -133,7 +138,7 @@ fun MesureScreen(
 
         Text("Surveille le bruit autour de toi")
         //Nous utilisons l'api ici
-        BruitParisApi()
+        Text(messageParis)
 
         AutorisationMicro(seuil, onMesureTerminee)
 
