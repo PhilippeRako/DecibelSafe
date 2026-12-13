@@ -1,6 +1,7 @@
 
 package com.example.decibelsafe
 
+import android.location.Location
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,51 +27,58 @@ suspend fun recupererBruitProche(
         }
 
         val stations = JSONArray(reponse)
-        var resultat = "Aucun capteur de bruit disponible dans un rayon de 30 km."
+
+        var distanceMin = Float.MAX_VALUE
+        var resultat = "Aucun capteur de bruit disponible à proximité."
 
         for (i in 0 until stations.length()) {
 
             val station = stations.getJSONObject(i)
+
+            val position = station.optJSONObject("currentLocation")
+                ?.optJSONArray("coordinates") ?: continue
+
+            if (position.length() < 2) continue
+
+            val distances = FloatArray(1)
+
+            Location.distanceBetween(
+                latitude,
+                longitude,
+                position.getDouble(1),
+                position.getDouble(0),
+                distances
+            )
+
             val capteurs = station.optJSONArray("sensors") ?: continue
 
             for (j in 0 until capteurs.length()) {
 
                 val capteur = capteurs.getJSONObject(j)
-                val titre = capteur.optString("title").lowercase()
                 val unite = capteur.optString("unit")
 
-                val estCapteurBruit =
-                    titre.contains("noise") ||
-                            titre.contains("bruit") ||
-                            titre.contains("sound") ||
-                            titre.contains("schall") ||
-                            titre.contains("lautst") ||
-                            unite.lowercase().contains("db")
+                if (!unite.lowercase().contains("db")) continue
 
-                if (estCapteurBruit) {
+                val mesure = capteur.optJSONObject("lastMeasurement")
+                    ?: continue
 
-                    val mesure = capteur.optJSONObject("lastMeasurement")
-                        ?: continue
+                val valeur = mesure.optString("value")
 
-                    val valeur = mesure.optString("value")
+                if (valeur.toDoubleOrNull() == null) continue
 
-                    if (valeur.toDoubleOrNull() != null) {
+                if (distances[0] < distanceMin) {
 
-                        val nom = station.optString("name", "Station")
-                        val date = mesure.optString("createdAt").take(10)
-                        val dateAffichee = if (date.isEmpty()) {
-                            "non précisée"
-                        } else {
-                            date
-                        }
+                    distanceMin = distances[0]
 
-                        resultat = "Station : $nom\n" +
-                                "Dernière mesure : $valeur $unite\n" +
-                                "Date : $dateAffichee\n" +
-                                "Source : openSenseMap"
+                    val nom = station.optString("name", "Station")
+                    val date = mesure.optString("createdAt").take(10)
+                    val km = "%.1f".format(distanceMin / 1000)
 
-                        return@withContext resultat
-                    }
+                    resultat = "Station : $nom\n" +
+                            "Distance : $km km\n" +
+                            "Niveau : $valeur $unite\n" +
+                            "Date : $date\n" +
+                            "Source : openSenseMap"
                 }
             }
         }
