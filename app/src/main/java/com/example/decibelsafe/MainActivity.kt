@@ -130,10 +130,13 @@ fun MesureScreen(
             style = MaterialTheme.typography.headlineMedium
         )
 
-        Text("Surveille le bruit autour de toi")
 
-        // Le composant micro appelle onMesureTerminee au clic sur "Arrêter".
+        Text("Surveille le bruit autour de toi")
+        //Nous utilisons l'api ici
+        BruitParisApi()
+
         AutorisationMicro(seuil, onMesureTerminee)
+
 
         Text(
             text = "Seuil d'alerte (relatif) : $seuil",
