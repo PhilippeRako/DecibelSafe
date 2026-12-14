@@ -8,9 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +23,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -50,7 +48,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
         setContent {
             DecibelSafeTheme {
@@ -63,14 +60,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DecibelSafeApp() {
 
-    val navController = rememberNavController()
+    val navigation = rememberNavController()
 
-    val historiqueViewModel: HistoriqueViewModel = viewModel()
     val mesureViewModel: MesureViewModel = viewModel()
+    val historiqueViewModel: HistoriqueViewModel = viewModel()
 
-    Scaffold { innerPadding ->
+    val uiState = mesureViewModel.uiState
+        .collectAsStateWithLifecycle().value
 
-        Column(modifier = Modifier.padding(innerPadding)) {
+    Scaffold { padding ->
+
+        Column(modifier = Modifier.padding(padding)) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -79,7 +79,7 @@ fun DecibelSafeApp() {
 
                 Button(
                     onClick = {
-                        navController.popBackStack("mesure", false)
+                        navigation.popBackStack("mesure", false)
                     }
                 ) {
                     Text("Mesure")
@@ -87,7 +87,7 @@ fun DecibelSafeApp() {
 
                 Button(
                     onClick = {
-                        navController.navigate("historique") {
+                        navigation.navigate("historique") {
                             launchSingleTop = true
                         }
                     }
@@ -97,16 +97,22 @@ fun DecibelSafeApp() {
             }
 
             NavHost(
-                navController = navController,
+                navController = navigation,
                 startDestination = "mesure"
             ) {
 
                 composable("mesure") {
-                    MesureRoute(
-                        onMesureTerminee = { niveau ->
-                            historiqueViewModel.ajouterMesure(niveau)
+
+                    MesureScreen(
+                        seuil = uiState.seuil,
+
+                        changerSeuil = { valeur ->
+                            mesureViewModel.changerSeuil(valeur)
                         },
-                        viewModel = mesureViewModel
+
+                        enregistrer = { valeur ->
+                            historiqueViewModel.ajouterMesure(valeur)
+                        }
                     )
                 }
 
@@ -119,90 +125,67 @@ fun DecibelSafeApp() {
 }
 
 @Composable
-fun MesureRoute(
-    onMesureTerminee: (Int) -> Unit,
-    viewModel: MesureViewModel = viewModel()
-) {
-
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    MesureScreen(
-        seuil = uiState.seuil,
-        onSeuilChange = { viewModel.changerSeuil(it) },
-        onMesureTerminee = onMesureTerminee
-    )
-}
-
-@Composable
 fun MesureScreen(
     seuil: Int,
-    onSeuilChange: (Int) -> Unit,
-    onMesureTerminee: (Int) -> Unit
+    changerSeuil: (Int) -> Unit,
+    enregistrer: (Int) -> Unit
 ) {
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(20.dp),
+
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
 
         Text(
-            text = "DecibelSafe",
+            "DecibelSafe",
             style = MaterialTheme.typography.headlineMedium
         )
 
         Text("Surveille le bruit autour de toi")
 
-        AutorisationMicro(seuil, onMesureTerminee)
+        MesurerBruit(seuil, enregistrer)
 
-        Text(
-            text = "Seuil d'alerte (relatif) : $seuil",
-            style = MaterialTheme.typography.titleLarge
-        )
+        Text("Seuil d'alerte : $seuil dB relatifs")
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
             Button(
-                onClick = {
-                    if (seuil > 30) {
-                        onSeuilChange(seuil - 5)
-                    }
-                }
+                onClick = { changerSeuil(seuil - 5) },
+                enabled = seuil > 30
             ) {
                 Text("- 5")
             }
 
             Button(
-                onClick = {
-                    if (seuil < 100) {
-                        onSeuilChange(seuil + 5)
-                    }
-                }
+                onClick = { changerSeuil(seuil + 5) },
+                enabled = seuil < 100
             ) {
                 Text("+ 5")
             }
         }
 
-        Text("Une alerte sera envoyée si le seuil est dépassé.")
+        Text("Une alerte est envoyée si le seuil est dépassé.")
     }
 }
 
 @Composable
-fun AutorisationMicro(
+fun MesurerBruit(
     seuil: Int,
-    onMesureTerminee: (Int) -> Unit
+    enregistrer: (Int) -> Unit
 ) {
 
     val contexte = LocalContext.current
     val scope = rememberCoroutineScope()
-    val seuilActuel by rememberUpdatedState(seuil)
+    val seuilActuel = rememberUpdatedState(seuil)
 
-    val microAutorise = remember {
+    val autorise = remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
                 contexte,
@@ -213,14 +196,13 @@ fun AutorisationMicro(
 
     val enCours = remember { mutableStateOf(false) }
     val niveau = remember { mutableStateOf(0) }
-    val niveauMaximum = remember { mutableStateOf(0) }
-    val erreur = remember { mutableStateOf(false) }
-    val statutAlerte = remember { mutableStateOf("") }
+    val maximum = remember { mutableStateOf(0) }
+    val statut = remember { mutableStateOf("") }
 
-    val demandeMicro = rememberLauncherForActivityResult(
+    val demanderMicro = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {
-        microAutorise.value = it
+    ) { accord ->
+        autorise.value = accord
     }
 
     LaunchedEffect(enCours.value) {
@@ -229,6 +211,7 @@ fun AutorisationMicro(
 
             val fichier = File(contexte.cacheDir, "mesure.3gp")
             val micro = MediaRecorder()
+
             var demarre = false
             var alerteEnvoyee = false
 
@@ -241,6 +224,7 @@ fun AutorisationMicro(
 
                 micro.prepare()
                 micro.start()
+
                 demarre = true
 
                 while (true) {
@@ -255,28 +239,34 @@ fun AutorisationMicro(
                         0
                     }
 
-                    niveauMaximum.value = maxOf(
-                        niveauMaximum.value,
+                    maximum.value = maxOf(
+                        maximum.value,
                         niveau.value
                     )
 
-                    if (niveau.value > seuilActuel && !alerteEnvoyee) {
+                    if (niveau.value > seuilActuel.value && !alerteEnvoyee) {
 
                         alerteEnvoyee = true
+
                         val mesure = niveau.value
+
+                        statut.value = "Envoi de l'alerte..."
 
                         scope.launch {
 
                             try {
 
                                 envoyerAlerte(mesure)
-                                statutAlerte.value = "Alerte envoyée !"
+
+                                statut.value = "Alerte acceptée par ntfy !"
 
                             } catch (e: Exception) {
 
-                                if (e is CancellationException) throw e
+                                if (e is CancellationException) {
+                                    throw e
+                                }
 
-                                statutAlerte.value = "Échec de l'envoi"
+                                statut.value = "Erreur d'envoi : ${e.message}"
                             }
                         }
                     }
@@ -284,9 +274,11 @@ fun AutorisationMicro(
 
             } catch (e: Exception) {
 
-                if (e is CancellationException) throw e
+                if (e is CancellationException) {
+                    throw e
+                }
 
-                erreur.value = true
+                statut.value = "Microphone indisponible"
                 enCours.value = false
 
             } finally {
@@ -307,62 +299,62 @@ fun AutorisationMicro(
     Text("Niveau sonore relatif")
 
     Text(
-        text = if (enCours.value) "${niveau.value} dB relatifs" else "--",
-        style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.primary
+        text = if (enCours.value) {
+            "${niveau.value} dB relatifs"
+        } else {
+            "--"
+        },
+        style = MaterialTheme.typography.displayMedium
     )
 
-    Text(
-        if (enCours.value) "Mesure en cours" else "Mesure non démarrée"
-    )
+    if (maximum.value > 0) {
+        Text("Maximum atteint : ${maximum.value} dB relatifs")
+    }
 
     if (enCours.value && niveau.value > seuil) {
 
         Text(
-            text = "Bruit trop élevé !",
+            "Bruit trop élevé !",
             color = MaterialTheme.colorScheme.error
         )
     }
 
-    if (microAutorise.value) {
+    if (!autorise.value) {
 
         Button(
             onClick = {
-
-                if (enCours.value) {
-
-                    onMesureTerminee(niveauMaximum.value)
-                    enCours.value = false
-
-                } else {
-
-                    erreur.value = false
-                    statutAlerte.value = ""
-                    niveau.value = 0
-                    niveauMaximum.value = 0
-                    enCours.value = true
-                }
+                demanderMicro.launch(
+                    Manifest.permission.RECORD_AUDIO
+                )
             }
         ) {
-            Text(if (enCours.value) "Arrêter" else "Démarrer")
+            Text("Autoriser le microphone")
         }
 
     } else {
 
         Button(
             onClick = {
-                demandeMicro.launch(Manifest.permission.RECORD_AUDIO)
+
+                if (enCours.value) {
+
+                    enregistrer(maximum.value)
+                    enCours.value = false
+
+                } else {
+
+                    niveau.value = 0
+                    maximum.value = 0
+                    statut.value = ""
+                    enCours.value = true
+                }
             }
         ) {
-            Text("Autoriser le microphone")
+            Text(if (enCours.value) "Arrêter" else "Démarrer")
         }
     }
 
-    if (erreur.value) {
-        Text("Impossible d'utiliser le microphone")
-    }
-
-    if (statutAlerte.value.isNotEmpty()) {
-        Text(statutAlerte.value)
+    if (statut.value.isNotEmpty()) {
+        Text(statut.value)
     }
 }

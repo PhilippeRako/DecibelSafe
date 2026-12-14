@@ -7,7 +7,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 suspend fun envoyerAlerte(niveau: Int) {
-
     withContext(Dispatchers.IO) {
 
         val connexion = URL(
@@ -17,8 +16,8 @@ suspend fun envoyerAlerte(niveau: Int) {
         try {
             connexion.requestMethod = "POST"
             connexion.doOutput = true
-            connexion.connectTimeout = 5000
-            connexion.readTimeout = 5000
+            connexion.connectTimeout = 10000
+            connexion.readTimeout = 10000
 
             connexion.outputStream.use {
                 it.write(
@@ -27,7 +26,11 @@ suspend fun envoyerAlerte(niveau: Int) {
                 )
             }
 
-            check(connexion.responseCode in 200..299)
+            val code = connexion.responseCode
+
+            if (code !in 200..299) {
+                throw Exception("Erreur HTTP $code")
+            }
 
         } finally {
             connexion.disconnect()

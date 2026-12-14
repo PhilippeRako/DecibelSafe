@@ -4,72 +4,80 @@ package com.example.decibelsafe
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.decibelsafe.ui.theme.DecibelSafeTheme
 
 @Composable
-fun HistoriqueScreen(viewModel: HistoriqueViewModel = viewModel()) {
+fun HistoriqueScreen(
+    viewModel: HistoriqueViewModel = viewModel()
+) {
 
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    HistoriqueAffichage(uiState)
-}
-
-@Composable
-fun HistoriqueAffichage(uiState: HistoriqueUiState) {
+    val etat = viewModel.uiState.collectAsStateWithLifecycle().value
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
         Text(
-            text = "Historique",
+            "Historique des mesures",
             style = MaterialTheme.typography.headlineMedium
         )
 
-        Text("Retrouve tes anciennes mesures sonores")
+        Text("Niveau maximum enregistré à chaque mesure")
 
-        when (val content = uiState.content) {
+        when (val contenu = etat.content) {
 
-            HistoriqueContent.Loading -> {
-                Text("Chargement...")
-            }
+            HistoriqueContent.Loading -> Text("Chargement...")
 
-            HistoriqueContent.Empty -> {
-                Text("Aucune mesure enregistrée pour le moment")
-            }
+            HistoriqueContent.Empty -> Text("Aucune mesure enregistrée")
 
-            is HistoriqueContent.Error -> {
-                Text(content.message)
-            }
+            is HistoriqueContent.Error -> Text(contenu.message)
 
             is HistoriqueContent.Success -> {
-                content.mesures.forEach { mesure ->
-                    Text("${mesure.date} : ${mesure.niveau} dB")
+
+                contenu.mesures.forEach { mesure ->
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        tonalElevation = 2.dp
+                    ) {
+
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+
+                            Text(
+                                mesure.date,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                "Maximum : ${mesure.niveau} dB relatifs",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun HistoriqueScreenPreview() {
-    DecibelSafeTheme {
-        HistoriqueAffichage(HistoriqueUiState())
     }
 }

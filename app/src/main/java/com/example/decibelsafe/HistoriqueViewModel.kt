@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class MesureEnregistree(
     val date: String,
@@ -16,8 +17,8 @@ data class MesureEnregistree(
 )
 
 sealed class HistoriqueContent {
-    data object Loading : HistoriqueContent()
-    data object Empty : HistoriqueContent()
+    object Loading : HistoriqueContent()
+    object Empty : HistoriqueContent()
     data class Error(val message: String) : HistoriqueContent()
     data class Success(val mesures: List<MesureEnregistree>) : HistoriqueContent()
 }
@@ -26,96 +27,66 @@ data class HistoriqueUiState(
     val content: HistoriqueContent = HistoriqueContent.Empty
 )
 
-// AndroidViewModel reçoit l'application : cela permet d'utiliser le stockage local Android.
 class HistoriqueViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(HistoriqueUiState())
-
-    val uiState: StateFlow<HistoriqueUiState> = _uiState.asStateFlow()
-
-    // SharedPreferences garde de petites données même après la fermeture de l'application.
     private val preferences = application.getSharedPreferences(
         "historique_mesures",
         Context.MODE_PRIVATE
     )
 
+    private val _uiState = MutableStateFlow(HistoriqueUiState())
+    val uiState: StateFlow<HistoriqueUiState> = _uiState.asStateFlow()
+
     init {
-        // Dès la création du ViewModel, on lit les anciennes mesures sauvegardées.
         chargerHistorique()
     }
 
     fun ajouterMesure(niveau: Int) {
-        // Cette date sera affichée à côté du niveau dans l'écran Historique.
-        val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
 
-        // Le format simple choisi est : date;niveau.
-        val nouvelleLigne = "$date;$niveau"
+        val format = SimpleDateFormat(
+            "EEEE d MMMM yyyy 'à' HH:mm",
+            Locale.FRANCE
+        )
 
-        try {
-            val ancienContenu = preferences.getString(CLE_MESURES, "").orEmpty()
+        format.timeZone = TimeZone.getTimeZone("Europe/Paris")
 
-            // La nouvelle mesure est placée en premier pour apparaître en haut de la liste.
-            val nouveauContenu = if (ancienContenu.isEmpty()) {
-                nouvelleLigne
-            } else {
-                "$nouvelleLigne\n$ancienContenu"
-            }
+        val date = format.format(Date())
+        val anciennes = preferences.getString("mesures", "").orEmpty()
 
-            // Une ligne contient une date et un niveau, séparés par un point-virgule.
-            preferences.edit().putString(CLE_MESURES, nouveauContenu).apply()
+        preferences.edit()
+            .putString("mesures", "$date;$niveau\n$anciennes")
+            .apply()
 
-            // On relit les données pour mettre l'écran à jour immédiatement.
-            chargerHistorique()
-        } catch (e: Exception) {
-            _uiState.value = HistoriqueUiState(
-                HistoriqueContent.Error("Impossible d'enregistrer la mesure")
-            )
-        }
+        chargerHistorique()
     }
 
-    private fun chargerHistorique() {
-        // L'écran peut afficher "Chargement..." pendant la lecture des données.
-        _uiState.value = HistoriqueUiState(HistoriqueContent.Loading)
+    fun chargerHistorique() {
 
         try {
-            val contenu = preferences.getString(CLE_MESURES, "").orEmpty()
+            val lignes = preferences.getString("mesures", "").orEmpty()
 
-            // On transforme chaque ligne sauvegardée en objet MesureEnregistree.
-            val mesures = contenu.lineSequence()
-                .filter { it.isNotBlank() }
-                .mapNotNull { ligne ->
-                    val morceaux = ligne.split(";")
+            val mesures = lignes.lineSequence().mapNotNull { ligne ->
 
-                    if (morceaux.size == 2) {
-                        val niveau = morceaux[1].toIntOrNull()
+                val parties = ligne.split(";")
+                val niveau = parties.getOrNull(1)?.toIntOrNull()
 
-                        if (niveau != null) {
-                            MesureEnregistree(date = morceaux[0], niveau = niveau)
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                }
-                .toList()
+                if (niveau == null) null
+                else MesureEnregistree(parties[0], niveau)
 
-            _uiState.value = if (mesures.isEmpty()) {
-                // Aucune ligne sauvegardée : l'écran affiche le message vide.
-                HistoriqueUiState(HistoriqueContent.Empty)
+            }.toList()
+
+            val contenu = if (mesures.isEmpty()) {
+                HistoriqueContent.Empty
             } else {
-                // Il y a des mesures : l'écran reçoit la liste à afficher.
-                HistoriqueUiState(HistoriqueContent.Success(mesures))
+                HistoriqueContent.Success(mesures)
             }
+
+            _uiState.value = HistoriqueUiState(contenu)
+
         } catch (e: Exception) {
             _uiState.value = HistoriqueUiState(
-                HistoriqueContent.Error("Impossible de charger l'historique")
+                HistoriqueContent.Error("Erreur de lecture")
             )
         }
-    }
-
-    private companion object {
-        // Cette clé est le nom utilisé pour retrouver les mesures dans SharedPreferences.
-        const val CLE_MESURES = "mesures"
     }
 }
