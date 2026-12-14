@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -65,19 +68,21 @@ fun DecibelSafeApp() {
     val mesureViewModel: MesureViewModel = viewModel()
     val historiqueViewModel: HistoriqueViewModel = viewModel()
 
-    val uiState = mesureViewModel.uiState
-        .collectAsStateWithLifecycle().value
+    val uiState = mesureViewModel.uiState.collectAsStateWithLifecycle().value
 
     Scaffold { padding ->
 
         Column(modifier = Modifier.padding(padding)) {
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
 
                 Button(
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         navigation.popBackStack("mesure", false)
                     }
@@ -86,6 +91,7 @@ fun DecibelSafeApp() {
                 }
 
                 Button(
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         navigation.navigate("historique") {
                             launchSingleTop = true
@@ -148,30 +154,56 @@ fun MesureScreen(
 
         Text("Surveille le bruit autour de toi")
 
-        MesurerBruit(seuil, enregistrer)
-
-        Text("Seuil d'alerte : $seuil dB relatifs")
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // Cette carte rassemble les informations les plus importantes de la mesure.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            )
         ) {
-
-            Button(
-                onClick = { changerSeuil(seuil - 5) },
-                enabled = seuil > 30
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("- 5")
-            }
-
-            Button(
-                onClick = { changerSeuil(seuil + 5) },
-                enabled = seuil < 100
-            ) {
-                Text("+ 5")
+                MesurerBruit(seuil, enregistrer)
             }
         }
 
-        Text("Une alerte est envoyée si le seuil est dépassé.")
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Seuil d'alerte : $seuil dB relatifs")
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = { changerSeuil(seuil - 5) },
+                        enabled = seuil > 30
+                    ) {
+                        Text("- 5")
+                    }
+
+                    Button(
+                        onClick = { changerSeuil(seuil + 5) },
+                        enabled = seuil < 100
+                    ) {
+                        Text("+ 5")
+                    }
+                }
+
+                Text("Une alerte est envoyée si le seuil est dépassé.")
+            }
+        }
     }
 }
 
@@ -322,6 +354,7 @@ fun MesurerBruit(
     if (!autorise.value) {
 
         Button(
+            modifier = Modifier.fillMaxWidth(),
             onClick = {
                 demanderMicro.launch(
                     Manifest.permission.RECORD_AUDIO
@@ -334,6 +367,14 @@ fun MesurerBruit(
     } else {
 
         Button(
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (enCours.value) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            ),
             onClick = {
 
                 if (enCours.value) {
