@@ -28,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +44,7 @@ import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.log10
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -126,11 +129,7 @@ fun MesureRoute(
     MesureScreen(
         seuil = uiState.seuil,
         onSeuilChange = { viewModel.changerSeuil(it) },
-        onMesureTerminee = onMesureTerminee,
-        messageBruit = uiState.messageBruit,
-        onPositionTrouvee = { latitude, longitude ->
-            viewModel.chercherBruit(latitude, longitude)
-        }
+        onMesureTerminee = onMesureTerminee
     )
 }
 
@@ -138,9 +137,7 @@ fun MesureRoute(
 fun MesureScreen(
     seuil: Int,
     onSeuilChange: (Int) -> Unit,
-    onMesureTerminee: (Int) -> Unit,
-    messageBruit: String,
-    onPositionTrouvee: (Double, Double) -> Unit
+    onMesureTerminee: (Int) -> Unit
 ) {
 
     Column(
@@ -191,10 +188,7 @@ fun MesureScreen(
             }
         }
 
-        BruitLocalisation(
-            message = messageBruit,
-            onPositionTrouvee = onPositionTrouvee
-        )
+        Text("Une alerte sera envoyée si le seuil est dépassé.")
     }
 }
 
@@ -205,6 +199,8 @@ fun AutorisationMicro(
 ) {
 
     val contexte = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val seuilActuel by rememberUpdatedState(seuil)
 
     val microAutorise = remember {
         mutableStateOf(
@@ -219,6 +215,7 @@ fun AutorisationMicro(
     val niveau = remember { mutableStateOf(0) }
     val niveauMaximum = remember { mutableStateOf(0) }
     val erreur = remember { mutableStateOf(false) }
+    val statutAlerte = remember { mutableStateOf("") }
 
     val demandeMicro = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -233,8 +230,10 @@ fun AutorisationMicro(
             val fichier = File(contexte.cacheDir, "mesure.3gp")
             val micro = MediaRecorder()
             var demarre = false
+            var alerteEnvoyee = false
 
             try {
+
                 micro.setAudioSource(MediaRecorder.AudioSource.MIC)
                 micro.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
                 micro.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
@@ -245,6 +244,7 @@ fun AutorisationMicro(
                 demarre = true
 
                 while (true) {
+
                     delay(500)
 
                     val amplitude = micro.maxAmplitude
@@ -259,13 +259,32 @@ fun AutorisationMicro(
                         niveauMaximum.value,
                         niveau.value
                     )
+
+                    if (niveau.value > seuilActuel && !alerteEnvoyee) {
+
+                        alerteEnvoyee = true
+                        val mesure = niveau.value
+
+                        scope.launch {
+
+                            try {
+
+                                envoyerAlerte(mesure)
+                                statutAlerte.value = "Alerte envoyée !"
+
+                            } catch (e: Exception) {
+
+                                if (e is CancellationException) throw e
+
+                                statutAlerte.value = "Échec de l'envoi"
+                            }
+                        }
+                    }
                 }
 
             } catch (e: Exception) {
 
-                if (e is CancellationException) {
-                    throw e
-                }
+                if (e is CancellationException) throw e
 
                 erreur.value = true
                 enCours.value = false
@@ -298,6 +317,7 @@ fun AutorisationMicro(
     )
 
     if (enCours.value && niveau.value > seuil) {
+
         Text(
             text = "Bruit trop élevé !",
             color = MaterialTheme.colorScheme.error
@@ -317,6 +337,7 @@ fun AutorisationMicro(
                 } else {
 
                     erreur.value = false
+                    statutAlerte.value = ""
                     niveau.value = 0
                     niveauMaximum.value = 0
                     enCours.value = true
@@ -339,5 +360,9 @@ fun AutorisationMicro(
 
     if (erreur.value) {
         Text("Impossible d'utiliser le microphone")
+    }
+
+    if (statutAlerte.value.isNotEmpty()) {
+        Text(statutAlerte.value)
     }
 }
