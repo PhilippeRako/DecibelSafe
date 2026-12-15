@@ -4,6 +4,7 @@ package com.example.decibelsafe
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,6 +52,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Le canal organise les notifications de bruit dans les réglages Android.
+        creerCanalAlerte(this)
 
         setContent {
             DecibelSafeTheme {
@@ -226,6 +230,16 @@ fun MesurerBruit(
         )
     }
 
+    val notificationsAutorisees = remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        contexte,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
     val enCours = remember { mutableStateOf(false) }
     val niveau = remember { mutableStateOf(0) }
     val maximum = remember { mutableStateOf(0) }
@@ -235,6 +249,12 @@ fun MesurerBruit(
         ActivityResultContracts.RequestPermission()
     ) { accord ->
         autorise.value = accord
+    }
+
+    val demanderNotifications = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { accord ->
+        notificationsAutorisees.value = accord
     }
 
     LaunchedEffect(enCours.value) {
@@ -282,6 +302,8 @@ fun MesurerBruit(
 
                         val mesure = niveau.value
 
+                        // Cette notification apparaît directement sur le téléphone.
+                        afficherAlerteLocale(contexte, mesure)
                         statut.value = "Envoi de l'alerte..."
 
                         scope.launch {
@@ -383,6 +405,11 @@ fun MesurerBruit(
                     enCours.value = false
 
                 } else {
+
+                    // Android 13 et plus demandent l'accord avant d'afficher des notifications.
+                    if (!notificationsAutorisees.value) {
+                        demanderNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
 
                     niveau.value = 0
                     maximum.value = 0
